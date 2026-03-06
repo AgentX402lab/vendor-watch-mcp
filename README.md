@@ -6,14 +6,11 @@ This is a minimal MCP server for Vendor Watch. It provides MCP tools that let an
 
 ## x402 Payment Setup
 
-This MCP server can pay x402-gated endpoints using a Solana wallet.
+This wrapper does not sign payments directly. The caller provides x402 proof for paid tools.
 
 Configure:
 
-- `VW_WALLET_PRIVATE_KEY` (base58 secret key)
-- `VW_SOLANA_RPC_URL` (optional; defaults to a public RPC if omitted)
 - `VW_BASE_URL` (optional; defaults to your Railway URL)
-
 
 ## Requirements
 
@@ -29,7 +26,6 @@ pip install "mcp>=1.0.0"
 ```bash
 python -m mcp_vendor_watch.server
 ```
-
 
 ## Paid tools (x402): caller-provided proof
 
@@ -110,7 +106,11 @@ Input example:
   "name": "MCP-created monitor",
   "interval_minutes": 5,
   "profile_mode": "readability",
-  "x_x402_receipt": "<fresh-receipt-if-gated>"
+  "x402": {
+    "payment_signature": "<signature>",
+    "payment_payload": "<payload>",
+    "payment_address": "<address>"
+  }
 }
 ```
 
@@ -134,8 +134,7 @@ Input example:
 {
   "base_url": "https://vendor-watch-production.up.railway.app",
   "monitor_id": "8a8b0932-0497-4de5-902b-598e61bebc17",
-  "limit": 10,
-  "x_x402_receipt": "<fresh-receipt-if-gated>"
+  "limit": 10
 }
 ```
 
@@ -150,7 +149,7 @@ Output example:
 
 Note: if `base_url` is not provided, tools default to:
 `https://vendor-watch-production.up.railway.app`.
-For gated endpoints, pass either `x_payment` (stub mode) or `x_x402_receipt` (real mode).
+For `vw_create_monitor` on gated endpoints, pass `x402.payment_signature`, `x402.payment_payload`, and `x402.payment_address`.
 
 ## Connect from an MCP host
 
