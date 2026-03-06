@@ -157,14 +157,16 @@ async def vw_create_monitor(
         response = await client.post(endpoint, json=payload, headers=headers or None)
 
     if response.status_code == 402 and not x402:
+        try:
+            upstream_body: Any = response.json()
+        except ValueError:
+            upstream_body = response.text
         return {
             "status_code": 402,
             "body": {
                 "error": "x402_payment_required",
-                "message": (
-                    "This tool requires x402 proof from the caller. "
-                    "Provide x402.payment_signature, x402.payment_payload, x402.payment_address."
-                ),
+                "message": "Provide x402.payment_signature, x402.payment_payload, x402.payment_address.",
+                "upstream": upstream_body,
             },
         }
 
@@ -220,3 +222,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
