@@ -30,6 +30,19 @@ pip install "mcp>=1.0.0"
 python -m mcp_vendor_watch.server
 ```
 
+
+## Paid tools (x402): caller-provided proof
+
+If a tool returns `402`, look in `body.upstream` for payment requirements.
+
+The caller must generate x402 proof and rerun the tool including:
+
+- `x402.payment_signature`
+- `x402.payment_payload`
+- `x402.payment_address`
+
+The MCP wrapper forwards these values as `PAYMENT-*` headers.
+
 ## Tools
 
 Current tools:
