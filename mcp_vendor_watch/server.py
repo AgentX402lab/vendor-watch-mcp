@@ -1,11 +1,17 @@
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import httpx
 from mcp.server.fastmcp import FastMCP
+from x402.client import x402ClientSync
+from x402.http import x402HTTPClientSync
+from x402.mechanisms.svm.exact import register_exact_svm_client
+from x402.mechanisms.svm.signers import KeypairSigner
 
 DEFAULT_BASE_URL = "https://vendor-watch-production.up.railway.app"
+DEFAULT_SOLANA_RPC_URL = "https://api.mainnet-beta.solana.com"
 
 # Kept explicit for clarity/documentation of the tool contract.
 VW_HEALTHZ_INPUT_SCHEMA: dict[str, Any] = {
@@ -56,9 +62,28 @@ VW_GET_REPORTS_INPUT_SCHEMA: dict[str, Any] = {
 mcp = FastMCP("vendor-watch-mcp")
 
 
+def resolve_base_url(base_url: str | None) -> str:
+    configured = os.getenv("VW_BASE_URL", "").strip()
+    resolved = (base_url or configured or DEFAULT_BASE_URL).strip()
+    return resolved or DEFAULT_BASE_URL
+
+
+def build_x402_http_client_from_env() -> x402HTTPClientSync:
+    private_key = os.getenv("VW_WALLET_PRIVATE_KEY", "").strip()
+    if not private_key:
+        raise ValueError("VW_WALLET_PRIVATE_KEY is required for x402 auto-payment")
+
+    rpc_url = os.getenv("VW_SOLANA_RPC_URL", "").strip() or DEFAULT_SOLANA_RPC_URL
+    signer = KeypairSigner.from_base58(private_key)
+
+    client = x402ClientSync()
+    register_exact_svm_client(client, signer=signer, rpc_url=rpc_url)
+    return x402HTTPClientSync(client)
+
+
 @mcp.tool(name="vw_healthz")
 async def vw_healthz(base_url: str | None = None) -> dict[str, Any]:
-    resolved_base_url = (base_url or DEFAULT_BASE_URL).strip() or DEFAULT_BASE_URL
+    resolved_base_url = resolve_base_url(base_url)
     url = f"{resolved_base_url.rstrip('/')}/healthz"
 
     async with httpx.AsyncClient(timeout=15.0) as client:
@@ -81,7 +106,7 @@ async def vw_list_monitors(
     owner_id: str | None = None,
     limit: int | None = None,
 ) -> dict[str, Any]:
-    resolved_base_url = (base_url or DEFAULT_BASE_URL).strip() or DEFAULT_BASE_URL
+    resolved_base_url = resolve_base_url(base_url)
     url = f"{resolved_base_url.rstrip('/')}/monitors"
 
     params: dict[str, Any] = {}
@@ -115,7 +140,7 @@ async def vw_create_monitor(
     x_payment: str | None = None,
     x_x402_receipt: str | None = None,
 ) -> dict[str, Any]:
-    resolved_base_url = (base_url or DEFAULT_BASE_URL).strip() or DEFAULT_BASE_URL
+    resolved_base_url = resolve_base_url(base_url)
     endpoint = f"{resolved_base_url.rstrip('/')}/monitors"
 
     payload: dict[str, Any] = {
@@ -134,8 +159,26 @@ async def vw_create_monitor(
     if x_x402_receipt:
         headers["X-X402-Receipt"] = x_x402_receipt
 
+    response: httpx.Response
     async with httpx.AsyncClient(timeout=20.0) as client:
         response = await client.post(endpoint, json=payload, headers=headers or None)
+        if response.status_code == 402 and not x_payment and not x_x402_receipt:
+            try:
+                x402_http_client = build_x402_http_client_from_env()
+                payment_headers, _ = x402_http_client.handle_402_response(
+                    dict(response.headers),
+                    response.content,
+                )
+                retry_headers = {**headers, **payment_headers}
+                response = await client.post(endpoint, json=payload, headers=retry_headers)
+            except Exception as exc:
+                return {
+                    "status_code": 500,
+                    "body": {
+                        "error": "x402_autopay_failed",
+                        "message": str(exc),
+                    },
+                }
 
     try:
         body: Any = response.json()
@@ -156,7 +199,7 @@ async def vw_get_reports(
     x_payment: str | None = None,
     x_x402_receipt: str | None = None,
 ) -> dict[str, Any]:
-    resolved_base_url = (base_url or DEFAULT_BASE_URL).strip() or DEFAULT_BASE_URL
+    resolved_base_url = resolve_base_url(base_url)
     endpoint = f"{resolved_base_url.rstrip('/')}/reports/monitors/{monitor_id}/reports"
 
     params: dict[str, Any] = {}
@@ -189,3 +232,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
