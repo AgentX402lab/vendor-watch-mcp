@@ -4,6 +4,17 @@
 
 This is a minimal MCP server for Vendor Watch. It provides MCP tools that let an MCP host call Vendor Watch API endpoints over stdio transport.
 
+## x402 Payment Setup
+
+This MCP server can pay x402-gated endpoints using a Solana wallet.
+
+Configure:
+
+- `VW_WALLET_PRIVATE_KEY` (base58 secret key)
+- `VW_SOLANA_RPC_URL` (optional; defaults to a public RPC if omitted)
+- `VW_BASE_URL` (optional; defaults to your Railway URL)
+
+
 ## Requirements
 
 - Python virtual environment (`.venv`) recommended
